@@ -109,6 +109,7 @@ rm package-lock.json && bun install && bun index.js
 |-----|-------------|
 | [`docs/eng/creating-plugins.md`](docs/eng/creating-plugins.md) | Complete plugin guide — context reference, sending messages, target resolution, premium integration, before hooks, hot-reload |
 | [`docs/eng/airich-builder.md`](docs/eng/airich-builder.md) | **AIRich** — Meta AI-style rich response builder. Text formatting, code blocks with syntax highlighting, tables, images, video, products, reels, suggestions, source citations. Fluent API. |
+| [`docs/eng/message-inspection.md`](docs/eng/message-inspection.md) | Raw payload inspection and replay — `.rawmsg`, `.runraw`, `.rstc` annotations, `.tema` group theme, `.rvo` view-once gate |
 
 ---
 
@@ -166,6 +167,10 @@ Edit `config.json` before the first run. All fields:
 ```
 WhatsApp → Settings → Linked Devices → Link a Device → scan.
 
+> **Passkey accounts:** some numbers require a WebAuthn passkey instead of a QR. Baileys does not support passkey linking yet. If a second QR appears right after the first scan, the bot prints a notice — use **Drx-Bot** or **SAZA-Bot-Go**, which ship a passkey bridge and the shared `session-helper` extension.
+
+**Session compatibility:** `db/session/session.db` uses Baileys' own auth schema. It cannot read the whatsmeow database used by Drx-Bot / SAZA-Bot-Go (`db/session/template-session.db`), so this bot needs its own login.
+
 **Pairing Code:**
 ```
 [boot] pairing code: SAZA-SAZA
@@ -191,6 +196,32 @@ WhatsApp → Settings → Linked Devices → Link a Device → scan.
 | `.delprem <target>` | owner | Remove premium user |
 | `.listprem` | owner | Show all premium users |
 | `.hello` / `.hi` | info | TypeScript plugin demo |
+| `.s` / `.toimg` / `.togif` / `.tovid` | sticker | Image/video/GIF ↔ sticker conversions (Lottie and sound stickers included) |
+| `.rstc [nomor\|all]` | utility | React to a message with a saved sticker (sticker annotation) |
+| `.rstc --set` / `add` / `--reset` | utility | Owner: build, extend or clear the sticker set |
+| `.rvo` / `.reveal` / `.resend` | owner | Re-send quoted media, including view-once (needs a phone-class session) |
+| `.tema <warna\|#hex>` / `bubble` / `reset` | group | Beta: change a group's wallpaper and bubble scheme (group admin) |
+| `.rawmsg` | owner | Dump the raw payload of a replied message plus its associated children |
+| `.runraw [nomor]` | owner | Re-send a `.rawmsg` dump, bundle included (live photo, HD, album) |
+
+`<prefix>help <command>` prints one command in detail (category, aliases, usage).
+
+### Message inspection and replay
+
+A live photo is an image plus an associated video message, an HD upload is an SD
+parent plus an HD child, and an album is a container plus one message per item. A
+plain JSON dump loses half of that, so the bot indexes every associated child it
+receives and persists the index in `db/media/associated.db`:
+
+```
+.rawmsg          → JSON dump (root + children + annotations)
+.runraw          → replay the whole bundle, rewriting parent IDs
+.runraw 2        → replay only the second payload
+```
+
+See [`docs/eng/message-inspection.md`](docs/eng/message-inspection.md) for the
+association table, storage layout and known limits, or
+[`docs/id/message-inspection.md`](docs/id/message-inspection.md) for Indonesian.
 
 ---
 

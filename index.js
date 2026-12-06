@@ -50,9 +50,16 @@ import Pino from 'pino';
 import { Messages } from './lib/messages.js';
 import { msgHandler } from './handler.js';
 import { seen as seenMessage } from './lib/msgdedup.js';
+import { logTag, debugf } from './lib/logger.js';
 import { loadAllPlugins, watchPlugins } from './lib/pluginLoader.js';
 import { inject as injectBuilders } from './lib/messageBuilder.js';
+import { remember as rememberMessage } from './lib/mediaCache.js';
+import { rememberAssociated, rememberAnnotation } from './lib/associatedCache.js';
+import { handleOwnerSticker } from './lib/rstcFlow.js';
 import config from './lib/config.js';
+import { setClientMode, getClientMode } from './lib/clientmode.js';
+
+setClientMode(config.pairClient);
 
 const DB_DIR = path.join(process.cwd(), 'db', 'session');
 const DB_PATH = path.join(DB_DIR, 'session.db');
@@ -106,10 +113,20 @@ async function requestPairing(socket) {
 
 // ─── QR Display ──────────────────────────────────────────────────────
 
+let _passkeyHintShown = false;
+
 function showQR(qr) {
   qrRetries++;
   console.log('[boot] scan QR di bawah:');
   qrcode.generate(qr, { small: true }, s => console.log(s));
+  // A second QR right after the first scan is how WhatsApp asks for a passkey
+  // (issue #2886). Baileys has no passkey support, so say it plainly instead
+  // of letting the QR rotate forever.
+  if (qrRetries >= 2 && !_passkeyHintShown) {
+    _passkeyHintShown = true;
+    console.log('[boot] QR kedua muncul setelah scan pertama — akun ini kemungkinan mewajibkan passkey.');
+    console.log('[boot] Baileys belum mendukung passkey. Gunakan Drx-Bot atau SAZA-Bot-Go untuk akun ini.');
+  }
 }
 
 // ─── Koneksi ─────────────────────────────────────────────────────────
@@ -153,7 +170,7 @@ async function connect() {
       },
       logger,
       printQRInTerminal: false,
-      browser: Browsers.ubuntu('Chrome'),
+      browser: getClientMode() === 'web' ? Browsers.ubuntu('Chrome') : Browsers.android('13'),
       syncFullHistory: false,
       shouldSyncHistoryMessage: () => false,
       emitOwnEvents: true,
@@ -208,6 +225,7 @@ async function connect() {
       if (connection === 'open') {
         reconnectAttempt = 0; qrRetries = 0;
         _loginShown = false;
+        _passkeyHintShown = false;
         _forceReconnect = false;
         console.log('[boot] connected');
         state.creds.registered = true;
@@ -259,13 +277,42 @@ async function connect() {
       for (const raw of upsert.messages) {
         if (!raw.key?.remoteJid) continue;
         if (raw.key.remoteJid === 'status@broadcast') continue;
-        if (seenMessage(raw.key.remoteJid + '\u0000' + raw.key.id)) continue;
+        if (seenMessage(raw.key.remoteJid + '\u0000' + raw.key.id)) { debugf('dedup: dropped repeat', raw.key.id); continue; }
+
+        // Snapshot the arrival payload before any filtering: quoted copies are
+        // normalized by WhatsApp, so this is the only faithful source for
+        // .rawmsg and for a quoted sticker's stripped audio descriptor.
+        rememberMessage(raw.key.id, raw.message);
+
+        // Live photos, HD dual uploads and albums arrive as separate messages
+        // that only point at a parent key; index them for .rawmsg/.runraw.
+        rememberAssociated(raw.key.id, raw.message);
+        // Sticker annotations reference a parent message without being part of
+        // it, so they get their own index.
+        rememberAnnotation(raw.message);
+
         const age = (Date.now() / 1000) - (raw.messageTimestamp || 0);
         if (age > 60 && !raw.key.fromMe) continue;
 
         const msg = Messages({ messages: [raw], type: upsert.type }, sock);
         if (!msg) continue;
         if (msg.mtype === 'protocolMessage') continue;
+
+        // Stickers never reach the handler, so an owner sticker is captured here;
+        // it doubles as the .rstc react sticker. Groups are included: only an
+        // armed `.rstc --set` flow saves, so a casual group sticker is ignored.
+        if (msg.mtype === 'stickerMessage') {
+          // Same identity the handler uses, so the `.rstc --set` key matches the
+          // key armed by the command in LID-addressed chats too.
+          const captureKey = msg.senderPhone || String(msg.sender || '').split(':')[0].split('@')[0];
+          const ownerDigits = String(config.owner || '').replace(/\D/g, '');
+          const botDigits = String(config.bot || '').replace(/\D/g, '');
+          if (raw.key.fromMe || (captureKey && (captureKey === ownerDigits || captureKey === botDigits))) {
+            const saved = handleOwnerSticker(raw.message, captureKey);
+            if (saved.saved) console.log('[rstc] sticker saved, set size', saved.count);
+          }
+        }
+
         if (!msg.text && !raw.key.fromMe) continue;
 
         const tags = {
@@ -277,7 +324,7 @@ async function connect() {
         const tag = raw.key.fromMe ? 'self' : (tags[msg.mtype] || msg.mtype || 'msg');
         const sender = msg.pushName || msg.sender;
         const preview = msg.text?.slice(0, 80) || msg.mtype || '(no content)';
-        console.log(`[${tag}]`, preview, '|', sender);
+        logTag(tag, preview, '|', sender);
 
         if (msg.mtype === 'reactionMessage' || msg.mtype === 'stickerMessage') continue;
         if (!msg.text) continue;

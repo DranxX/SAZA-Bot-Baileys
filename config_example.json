@@ -7,6 +7,7 @@
   "autoread": "enable",
   "pairscode": "SAZA-SAZA",
   "loginMethod": "qr",
+  "pairClient": "web",
   "markdown": true,
   "antispam": {
     "enabled": true,

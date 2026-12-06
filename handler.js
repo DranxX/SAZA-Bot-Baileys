@@ -4,7 +4,9 @@ import { isBanned, addTemporaryBan } from './lib/banStore.js';
 import { getPremiumProfile } from './lib/premiumStore.js';
 import { cached as cachedLoad, invalidate } from './lib/singleflight.js';
 import { check as checkAntispam, sweep as antispamSweep } from './lib/antispam.js';
+import { logTag } from './lib/logger.js';
 import { run as gatedRun } from './lib/commandGate.js';
+import { isSelfGroup } from './lib/selfGroup.js';
 import config from './lib/config.js';
 
 const ACTIVE_AI = new Map();
@@ -37,12 +39,37 @@ async function resolveLidPhone(sock, jid) {
     const pn = await sock.signalRepository?.lidMapping?.getPNForLID(jid);
     if (pn) { lidPhoneCache.set(jid, pn); return pn; }
   } catch {}
-  lidPhoneCache.set(jid, null);
+  // Jangan cache kegagalan — percobaan berikutnya harus tetap mencoba resolve.
   return null;
 }
 
 // ── Helpers ──────────────────────────────────────────────────────────
 function cleanPhone(jid) { return (jid || '').replace(/@.*$/, '').replace(/:.*$/, ''); }
+
+/**
+ * Whether a group participant is the identity described by phone and/or lid.
+ * Modern groups address members by LID, so matching only `participant.id`
+ * silently turned real admins into "not admin".
+ */
+function participantMatches(participant, phone, lid) {
+  const ids = [participant?.id, participant?.phoneNumber, participant?.lid]
+    .map((id) => cleanPhone(id).replace(/\D/g, ''))
+    .filter(Boolean);
+  return ids.some((id) => (phone && id === phone) || (lid && id === lid));
+}
+
+/** Resolves the group admin flags for this sender / this bot session. */
+function resolveAdminFlags(groupMetadata, senderPhone, senderLid, botNum, botLid) {
+  let isGroupAdmin = false;
+  let isBotGroupAdmin = false;
+  for (const participant of groupMetadata?.participants || []) {
+    const isAdmin = participant?.admin === 'admin' || participant?.admin === 'superadmin';
+    if (!isAdmin) continue;
+    if (participantMatches(participant, senderPhone, senderLid)) isGroupAdmin = true;
+    if (participantMatches(participant, botNum, botLid)) isBotGroupAdmin = true;
+  }
+  return { isGroupAdmin, isBotGroupAdmin };
+}
 
 // ── Main handler ─────────────────────────────────────────────────────
 export async function msgHandler(upsert, sock, message) {
@@ -76,6 +103,12 @@ export async function msgHandler(upsert, sock, message) {
     const botNum = String(config.bot || '').replace(/\D/g, '');
     const isOwner = message.key.fromMe || cleanSender === ownerNum || cleanSender === botNum;
 
+    const senderLid = sender.endsWith('@lid') ? cleanPhone(sender).replace(/\D/g, '') : '';
+    const botLid = cleanPhone(sock.user?.lid || sock.user?.id || '').replace(/\D/g, '');
+    const { isGroupAdmin, isBotGroupAdmin } = isGroup
+      ? resolveAdminFlags(groupMetadata, cleanSender, senderLid, botNum, botLid)
+      : { isGroupAdmin: false, isBotGroupAdmin: false };
+
     for (const p of getAllPlugins()) {
       if (p.before) try { await p.before(message, { sock, text, isGroup, isOwner, config, budy: text }); } catch {}
     }
@@ -94,6 +127,10 @@ export async function msgHandler(upsert, sock, message) {
       if (banResult.banned) return;
     }
 
+    // Per-group self mode: groups in the list only serve the owner (or the bot
+    // itself). Dropped silently so the gate never leaks its own existence.
+    if (isGroup && !isOwner && cleanSender !== botNum && isSelfGroup(message.chat)) return;
+
     const prefix = config.prefix || '.';
     let cmdName = '', args = [];
     if (text.startsWith(prefix)) {
@@ -107,6 +144,13 @@ export async function msgHandler(upsert, sock, message) {
 
     const plugin = getPlugin(cmdName);
     if (!plugin) return;
+
+    // A hidden command is unavailable in this session (for example .rvo on a
+    // web-class pairing). It answers with the reason instead of silence.
+    if (plugin.hidden?.()) {
+      if (plugin.hiddenReply) return message.reply(plugin.hiddenReply);
+      return;
+    }
 
     // ── Tier resolve + anti-spam (per contact, sebelum mutation apa pun) ──
     let isPremium = false;
@@ -135,12 +179,11 @@ export async function msgHandler(upsert, sock, message) {
       ACTIVE_AI.set(ukey, Date.now());
     }
 
-    const ctx = { sock, message, prefix, args, q: args.join(' '), budy: text, commandName: cmdName, sender, isGroup, isOwner, ownerNum, botNum, groupMetadata, _receivedAt, senderPhone: cleanSender, pushname: message.pushName || '' };
+    const ctx = { sock, message, prefix, args, q: args.join(' '), budy: text, commandName: cmdName, sender, isGroup, isOwner, ownerNum, botNum, groupMetadata, isGroupAdmin, isBotGroupAdmin, _receivedAt, senderPhone: cleanSender, pushname: message.pushName || '' };
 
     // Execution log
     const chatType = isGroup ? 'group' : 'dm';
-    const logLine = `[${cmdName}] ${cleanSender} (${chatType})` + (args.length ? ' args: ' + args.join(' ') : '');
-    console.log(logLine);
+    logTag('cmd', `${cmdName} ${cleanSender} (${chatType})` + (args.length ? ' args: ' + args.join(' ') : ''));
 
     const tier = (isOwner || isPremium) ? 'premium' : 'free';
     try {

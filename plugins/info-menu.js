@@ -4,7 +4,8 @@ import { getAllPlugins } from '../lib/pluginLoader.js';
 
 const SECTIONS = [
   { title: 'AI', categories: ['ai'], order: ['ai', 'dai', 'sai', 'cai', 'mimo'] },
-  { title: 'Information', categories: ['info', 'utility'], order: ['profile', 'menu', 'msgbuild', 'tourl', 'ping', 'speed'] },
+  { title: 'Information', categories: ['info'], order: ['profile', 'menu', 'msgbuild', 'tourl', 'hello'] },
+  { title: 'Utility', categories: ['utility'], order: ['ping', 'speed'] },
   { title: 'Downloader', categories: ['downloader'], order: ['ghdl', 'tiktok'] }
 ];
 const OWNER_ORDER = ['$', 'ban', 'unban', 'listban', 'addprem', 'delprem', 'listprem', 'get', 'set', 'setp', 'del', 'say', 'resend'];
@@ -16,9 +17,31 @@ export default {
   category: 'info',
   handler: async (message, { prefix, isOwner, args }) => {
     const arg = (args[0] || '').toLowerCase().trim();
-    if (!['', 'all', 'ai', 'info', 'information', 'downloader', 'owner'].includes(arg)) return;
 
-    const plugins = getAllPlugins().filter(p => Array.isArray(p.command) && p.command.length && p.category !== 'hidden');
+    // `<prefix>help <command>` shows one command in detail, which is what a new
+    // user needs for the longer commands (.tema, .rstc, .runraw).
+    const target = getAllPlugins().find((p) =>
+      [...(p.command || []), ...(p.aliases || [])].map((c) => String(c).toLowerCase()).includes(arg),
+    );
+    if (target) {
+      const names = target.command.map((c) => (c === '$' ? c : prefix + c)).join(', ');
+      const lines = ['╭─── ' + config.name + ' ───', '│', '│ *' + names + '*'];
+      if (target.aliases?.length) lines.push('│ Alias: ' + target.aliases.map((a) => prefix + a).join(', '));
+      lines.push('│ Kategori: ' + String(target.category || '').charAt(0).toUpperCase() + String(target.category || '').slice(1));
+      if (target.description) lines.push('│', '│ ' + target.description);
+      if (target.usage) {
+        lines.push('│', '│ *Cara pakai*');
+        for (const line of String(target.usage).replaceAll('{p}', prefix).split('\n')) lines.push('│ ' + line);
+      }
+      lines.push('╰────────────────');
+      return message.reply(lines.join('\n'));
+    }
+
+    if (!['', 'all', 'ai', 'info', 'information', 'utility', 'downloader', 'owner'].includes(arg)) return;
+
+    const plugins = getAllPlugins().filter(
+      (p) => Array.isArray(p.command) && p.command.length && p.category !== 'hidden' && !(p.hidden && p.hidden()),
+    );
     const used = new Set(), all = [];
 
     for (const def of SECTIONS) {
@@ -47,7 +70,7 @@ export default {
 
     let visible = all;
     if (arg && arg !== 'all') {
-      const map = { ai: 'ai', info: 'information', information: 'information', downloader: 'downloader', owner: 'owner' };
+      const map = { ai: 'ai', info: 'information', information: 'information', utility: 'utility', downloader: 'downloader', owner: 'owner' };
       visible = map[arg] ? all.filter(s => s.key === map[arg]) : [];
     }
     if (!visible.length) return;
@@ -57,10 +80,10 @@ export default {
       lines.push('│', '│ *' + s.title + '*');
       for (const p of s.plugins) {
         const cmds = p.command.map(c => c === '$' ? c : prefix + c).join(', ');
-        lines.push('│ ▸ ' + cmds + (SUFFIXES[p.command[0]] || ''));
+        lines.push('│ ▸ ' + cmds + (SUFFIXES[p.command[0]] || '') + (p.description ? ' — ' + p.description : ''));
       }
     }
-    lines.push('│', '│ _Saza-Bot Template_', '╰────────────────');
+    lines.push('│', '│ ' + prefix + 'help <command> — detail satu command', '│', '│ _Saza-Bot Template_', '╰────────────────');
     await message.reply(lines.join('\n'));
   }
 };

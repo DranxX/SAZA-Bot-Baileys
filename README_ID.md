@@ -110,6 +110,7 @@ rm package-lock.json && bun install && bun index.js
 |-----|-------------|
 | [`docs/id/creating-plugins.md`](docs/id/creating-plugins.md) | Panduan lengkap plugin — referensi context, kirim pesan, resolusi target, integrasi premium, before hooks, hot-reload |
 | [`docs/id/airich-builder.md`](docs/id/airich-builder.md) | **AIRich** — builder rich response ala Meta AI. Format teks, code block dengan syntax highlighting, tabel, gambar, video, produk, reels, suggestions, source citations. Fluent API. |
+| [`docs/id/message-inspection.md`](docs/id/message-inspection.md) | Inspeksi dan replay payload mentah — `.rawmsg`, `.runraw`, annotation `.rstc`, tema grup `.tema`, gate view-once `.rvo` |
 
 ---
 
@@ -192,6 +193,31 @@ WhatsApp → Setelan → Perangkat Tertaut → Tautkan Perangkat → scan.
 | `.delprem <target>` | owner | Hapus user premium |
 | `.listprem` | owner | Tampilkan semua user premium |
 | `.hello` / `.hi` | info | Demo plugin TypeScript |
+| `.s` / `.toimg` / `.togif` / `.tovid` | sticker | Konversi gambar/video/GIF ↔ sticker (termasuk Lottie dan sound sticker) |
+| `.rstc [nomor\|all]` | utility | React pesan pakai sticker tersimpan (sticker annotation) |
+| `.rstc --set` / `add` / `--reset` | utility | Owner: menyusun, menambah, atau menghapus set sticker |
+| `.rvo` / `.reveal` / `.resend` | owner | Kirim ulang media yang di-reply, termasuk view-once (butuh session kelas phone) |
+| `.tema <warna\|#hex>` / `bubble` / `reset` | group | Beta: ubah wallpaper dan skema bubble grup (admin grup) |
+| `.rawmsg` | owner | Dump payload mentah pesan yang di-reply beserta pasangannya |
+| `.runraw [nomor]` | owner | Kirim ulang hasil `.rawmsg`, termasuk bundle (live photo, HD, album) |
+
+`<prefix>help <command>` menampilkan detail satu command (kategori, alias, cara pakai).
+
+### Inspeksi dan replay pesan
+
+Live photo itu satu image plus satu video berasosiasi, upload HD itu parent SD
+plus anak HD, dan album itu container plus satu pesan per item. Dump JSON biasa
+kehilangan separuh informasinya, jadi bot meng-index setiap anak berasosiasi yang
+masuk dan menyimpannya di `db/media/associated.db`:
+
+```
+.rawmsg          → dump JSON (root + anak + annotation)
+.runraw          → kirim ulang seluruh bundle, ID parent ditulis ulang
+.runraw 2        → kirim payload kedua saja
+```
+
+Detail tabel association, layout penyimpanan, dan batasannya ada di
+[`docs/id/message-inspection.md`](docs/id/message-inspection.md).
 
 ---
 
