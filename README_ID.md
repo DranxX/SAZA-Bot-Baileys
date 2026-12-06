@@ -49,7 +49,7 @@ Project ini berjalan di **Bun** dan **Node.js (npm)** tanpa perubahan kode sedik
 |---|---|---|
 | **Perintah** | `bun --smol index.js` | `node index.js` |
 | **SQLite** | `bun:sqlite` (bawaan) | `node:sqlite` di Node 22.5+, kalau tidak SQLite WASM, kalau tidak `better-sqlite3` |
-| **Gambar** | `sharp` kalau terpasang, kalau tidak `ffmpeg` | sama |
+| **Gambar** | `sharp` (ikut baileys), kalau tidak `ffmpeg` | sama |
 | **Plugin TS** | ✅ Native — `.ts` langsung jalan | ⚠️ Butuh `tsx` |
 | **RAM dasar** | ~10-20MB lebih rendah (JSC vs V8) | Sedikit lebih tinggi |
 | **Startup** | ~500ms | ~2-3 detik |
@@ -150,25 +150,55 @@ node index.js
 
 ### Panel / Pterodactyl
 
-Panel biasanya pin Node versi lama dan install pakai user non-standar — di situ
-native binding SQLite paling gampang rusak:
+Panel cuma kasih **Start** dan **Stop** — tanpa shell. Itu sudah cukup:
+
+| Setting egg | Nilai |
+|---|---|
+| Install step | `npm install` (tanpa flag, tanpa command lain) |
+| Start command | `npm start` |
+| Image Node | 18+ — 18, 20, 22, 24, 26 semua jalan |
+
+Repo ini sengaja **tanpa `postinstall` / `prepare` / `rebuild`**, dan nggak ada
+native module yang wajib saat runtime, jadi install biasa sudah cukup.
+
+> **Dari salinan lama?** Kalau install gagal dengan
+> `npm error Unknown cli flag: --build-from-source`, container itu masih menyimpan
+> `package.json` lama yang punya script `postinstall`. Hapus `node_modules`,
+> `package-lock.json`, `package.json`, lalu re-clone (atau jalankan ulang reinstall
+> dari egg). Repo sekarang sama sekali nggak punya install script.
+
+Diagnosa tanpa shell: `npm start` mencetak `storage: <driver> ok` sebelum
+menyentuh WhatsApp, dan menolak jalan dengan alasan yang jelas daripada
+reconnect terus-menerus.
+
+### Native module opsional
+
+`sharp` ikut sebagai dependency baileys; `better-sqlite3` **tidak** didaftarkan
+sama sekali. Dua-duanya opsional saat runtime:
+
+| Kebutuhan | Dipakai kalau ada | Cadangan |
+|---|---|---|
+| SQLite | `bun:sqlite`, `node:sqlite`, `better-sqlite3` | `node-sqlite3-wasm` (selalu terpasang) |
+| Resize gambar & thumbnail | `sharp` | `ffmpeg` |
+
+Mau versi native yang lebih cepat di mesin sendiri? Pasang manual — nggak ada yang
+rusak kalau tidak:
 
 ```bash
-# image Node 18/20/22 semuanya bisa
-npm install --omit=optional        # lewati better-sqlite3 + sharp sepenuhnya
-npm run doctor                     # harus menyebut: node-sqlite3-wasm
+npm i better-sqlite3        # SQLite lebih cepat, butuh toolchain atau binary prebuilt
+```
+
+### Termux / Android
+
+```bash
+pkg install nodejs-lts git ffmpeg
+cd ~ && git clone <repo-url> sazabot && cd sazabot
+npm install --ignore-scripts   # sharp nggak punya build Android; bot pakai ffmpeg
 node index.js
 ```
 
-Kalau container sudah punya `better-sqlite3` setengah jadi ("Could not locate
-the bindings file"), boleh dibuang (`npm remove better-sqlite3`) atau dibiarkan —
-rantai driver otomatis melewati driver yang gagal self-test.
-
 Bun belum punya build Android, jadi di Termux pakai **Node** (`node index.js`,
 bukan `bun index.js`) dan tetap pakai plugin `.js` — plugin `.ts` butuh `tsx`.
-
-Set `SAZA_IMAGE_BACKEND=ffmpeg` kalau mau memaksa jalur gambar ffmpeg walaupun
-`sharp` terpasang (berguna buat debugging).
 
 ### Ganti Runtime
 
@@ -468,4 +498,4 @@ Pesan masuk (messages.upsert, type: notify)
 
 MIT — Bebas untuk penggunaan pribadi & komersial. Base dibuat oleh **[@DranxX](https://github.com/DranXX)** dengan kontributor **[@RizzyFuzz](https://github.com/rizzbrew)**.
 
-Didukung oleh [Baileys](https://github.com/WhiskeySockets/Baileys) v7 · SQLite via `bun:sqlite` / `better-sqlite3`
+Didukung oleh [Baileys](https://github.com/WhiskeySockets/Baileys) v7 · SQLite via `bun:sqlite` / `node:sqlite` / `node-sqlite3-wasm` (WASM, tanpa build native)

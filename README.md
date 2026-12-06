@@ -48,7 +48,7 @@ This project runs on **Bun** and **Node.js (npm)** with zero code changes. The S
 |---|---|---|
 | **Command** | `bun --smol index.js` | `node index.js` |
 | **SQLite** | `bun:sqlite` (built-in) | `node:sqlite` on Node 22.5+, else SQLite WASM, else `better-sqlite3` |
-| **Images** | `sharp` when installed, otherwise `ffmpeg` | same |
+| **Images** | `sharp` (ships with baileys), else `ffmpeg` | same |
 | **TS Plugins** | ✅ Native — `.ts` works directly | ⚠️ Requires `tsx` |
 | **Base RAM** | ~10-20MB lower (JSC vs V8) | Slightly higher |
 | **Startup** | ~500ms | ~2-3 seconds |
@@ -153,19 +153,52 @@ node index.js
 
 ### Panel / Pterodactyl
 
-Panels usually pin an older Node and install with a non-standard user, which is
-exactly where a native SQLite binding breaks:
+A panel gives you **Start** and **Stop** — no shell. That is all this bot needs:
+
+| Egg setting | Value |
+|---|---|
+| Install step | `npm install` (no flags, nothing else) |
+| Start command | `npm start` |
+| Node image | anything 18+ — 18, 20, 22, 24, 26 all work |
+
+The repo deliberately has **no `postinstall` / `prepare` / `rebuild` script**, and
+no native module is required at runtime, so a plain install is the whole setup.
+
+> **Coming from an older copy?** If the install step fails with
+> `npm error Unknown cli flag: --build-from-source`, that container still has the
+> old `package.json` with a `postinstall` script. Delete `node_modules`,
+> `package-lock.json` and `package.json`, then re-clone (or re-run the egg's
+> reinstall). The current repo has no install scripts at all.
+
+Diagnostics without a shell: `npm start` prints `storage: <driver> ok` before it
+touches WhatsApp, and refuses to start with a readable reason instead of
+reconnecting forever.
+
+### Optional native modules
+
+`sharp` arrives as a dependency of baileys; `better-sqlite3` is **not** listed at
+all. Both are optional at runtime:
+
+| Need | Used when available | Fallback |
+|---|---|---|
+| SQLite | `bun:sqlite`, `node:sqlite`, `better-sqlite3` | `node-sqlite3-wasm` (always installed) |
+| Image resize & thumbnails | `sharp` | `ffmpeg` |
+
+Want the native speed-ups on a box you control? Install them by hand — nothing
+breaks if you do not:
 
 ```bash
-# image Node 18/20/22 semuanya bisa
-npm install --omit=optional        # skip better-sqlite3 + sharp entirely
-npm run doctor                     # must say: node-sqlite3-wasm
-node index.js
+npm i better-sqlite3        # faster SQLite, needs a toolchain or a prebuilt binary
 ```
 
-If the container already has a half-built `better-sqlite3` ("Could not locate
-the bindings file"), either drop it (`npm remove better-sqlite3`) or leave it —
-the chain skips any driver that fails its self-test.
+### Termux / Android
+
+```bash
+pkg install nodejs-lts git ffmpeg
+cd ~ && git clone <repo-url> sazabot && cd sazabot
+npm install --ignore-scripts   # sharp has no Android build; the bot uses ffmpeg instead
+node index.js
+```
 
 Bun has no Android build, so on Termux use **Node** (`node index.js`, not
 `bun index.js`) and keep `.js` plugins — `.ts` plugins need `tsx`.
@@ -473,4 +506,4 @@ Incoming message (messages.upsert, type: notify)
 
 MIT — Free for personal & commercial use. Base built by **[@DranxX](https://github.com/DranXX)** and with contribution **[@RizzyFuzz](https://github.com/rizzbrew)**.
 
-Powered by [Baileys](https://github.com/WhiskeySockets/Baileys) v7 · SQLite via `bun:sqlite` / `better-sqlite3`
+Powered by [Baileys](https://github.com/WhiskeySockets/Baileys) v7 · SQLite via `bun:sqlite` / `node:sqlite` / `node-sqlite3-wasm` (WASM, no native build)

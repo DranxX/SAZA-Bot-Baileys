@@ -61,7 +61,7 @@ if (sqliteWhy.length) rows.push(['skipped', sqliteWhy.join(' | ')]);
 let image = null;
 try {
   await import('sharp');
-  image = 'sharp (optional module)';
+  image = 'sharp';
 } catch {
   const ff = await probe(process.env.FFMPEG_PATH || 'ffmpeg');
   image = ff ? 'ffmpeg' : null;

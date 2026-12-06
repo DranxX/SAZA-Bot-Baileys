@@ -4,6 +4,9 @@
   "description": "WhatsApp bot with plugin system & Meta AI-style rich response",
   "type": "module",
   "main": "index.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node index.js",
     "start:bun": "bun --smol index.js",
@@ -13,6 +16,10 @@
     "test": "bun test",
     "doctor": "node scripts/doctor.js"
   },
+  "comments": {
+    "noInstallScripts": "There is deliberately no postinstall/prepare/prebuild script: a panel runs `npm install` and then only Start/Stop, so install must never need a compiler, a rebuild flag or a second command.",
+    "optionalUpgrades": "sharp and better-sqlite3 are NOT listed here. The bot runs without both (SQLite WASM driver + ffmpeg image backend). Install them by hand only if you want them: npm i sharp better-sqlite3"
+  },
   "dependencies": {
     "baileys": "^7.0.0-rc.9",
     "chalk": "^5.4.1",
@@ -20,10 +27,6 @@
     "node-sqlite3-wasm": "^0.8.61",
     "pino": "^9.0.0",
     "qrcode-terminal": "^0.12.0"
-  },
-  "optionalDependencies": {
-    "better-sqlite3": "^11.0.0",
-    "sharp": "^0.33.0"
   },
   "license": "MIT"
 }
