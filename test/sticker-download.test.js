@@ -4,7 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from 'fs';
 import os from 'os';
 import path from 'path';
 import { Readable } from 'stream';
-import { downloadMedia, mediaKind, contentTypeOf } from '../lib/stickerOps.js';
+import { downloadMedia, mediaKind, contentTypeOf, extractSticker, target, unwrapMessage } from '../lib/stickerOps.js';
 import * as media from '../lib/mediaTools.js';
 
 function ffmpegHere() {
@@ -105,5 +105,47 @@ describe('sticker media download', () => {
     } finally {
       cleanup();
     }
+  });
+
+  // WhatsApp delivers view-once stickers (and ephemeral chat contents) inside a
+  // wrapper proto. Detection used to stop there and answer "bukan sticker".
+  describe('wrapped messages', () => {
+    const sticker = { stickerMessage: { mimetype: 'image/webp', url: 'https://mmg.whatsapp.net/x' } };
+
+    test('opens a view-once wrapper before looking for the sticker', () => {
+      const wrapped = { viewOnceMessageV2: { message: sticker } };
+      expect(unwrapMessage(wrapped)).toEqual(sticker);
+      expect(extractSticker(wrapped)).toBe(sticker.stickerMessage);
+    });
+
+    test('opens ephemeral and document-with-caption wrappers, even nested', () => {
+      expect(extractSticker({ ephemeralMessage: { message: sticker } })).toBe(sticker.stickerMessage);
+      expect(extractSticker({ documentWithCaptionMessage: { message: sticker } })).toBe(sticker.stickerMessage);
+      expect(extractSticker({ ephemeralMessage: { message: { viewOnceMessageV2: { message: sticker } } } })).toBe(
+        sticker.stickerMessage,
+      );
+    });
+
+    test('target() unwraps the quoted message, so .toimg reads the sticker', () => {
+      const message = {
+        id: 'own',
+        message: { conversation: '.toimg' },
+        quoted: { message: { viewOnceMessageV2: { message: sticker } }, key: { id: 'quoted-id' } },
+      };
+      const { msg, key } = target(message);
+      expect(key).toEqual({ id: 'quoted-id' });
+      expect(msg).toEqual(sticker);
+      expect(extractSticker(msg)).toBe(sticker.stickerMessage);
+    });
+
+    test('plain messages still resolve unchanged', () => {
+      const message = {
+        key: { id: 'id1', remoteJid: '628@s.whatsapp.net' },
+        message: { imageMessage: { mimetype: 'image/png' } },
+      };
+      const { msg, key } = target(message);
+      expect(key).toEqual(message.key);
+      expect(mediaKind(contentTypeOf(msg))).toBe('image');
+    });
   });
 });
