@@ -13,16 +13,11 @@
  * pre-signed with an expiry (`oe=`), so a very old capture can fail to render
  * even though the payload is valid.
  */
-import { randomBytes } from 'node:crypto';
+import { generateMessageID } from '../lib/ids.js';
 import { capBundle, enrichBundle } from '../lib/rawBundle.js';
 import { lookupRawDump } from '../lib/rawDump.js';
 import { parsePayloads } from '../lib/rawJson.js';
 import { logTag } from '../lib/logger.js';
-
-/** Generates a WhatsApp-shaped stanza ID (3EB0 + 16 hex characters). */
-function generateMessageID() {
-  return '3EB0' + randomBytes(8).toString('hex').toUpperCase();
-}
 
 /** Refuses protocol messages: replaying one can revoke or edit a real message. */
 function validateRunnable(payload) {
@@ -76,7 +71,7 @@ export default {
     'Tambah nomor (mis. {p}runraw 2) untuk mengirim satu payload saja.',
   category: 'owner',
   parallel: true,
-  handler: async (message, { sock, isOwner, q }) => {
+  handler: async (message, { sock, isOwner, q, prefix = "." }) => {
     if (!isOwner) return message.reply('Command ini khusus owner.');
     const quotedID = message.quoted?.key?.id;
     if (!quotedID) {
@@ -86,7 +81,13 @@ export default {
     let payloads = lookupRawDump(quotedID);
     if (payloads.length === 0) payloads = parsePayloads(message.quoted?.text || '');
     if (payloads.length === 0) {
-      return message.reply('Payload JSON nggak ketemu di pesan yang di-reply.');
+      // Reaching here means the dump is not cached and the quoted copy holds no
+      // complete JSON. Quoted copies are truncated by WhatsApp, so a huge payload
+      // pasted from another chat cannot be trusted -- say which part failed.
+      return message.reply(
+        'Payload JSON nggak ketemu di pesan yang di-reply. Kalau pesannya dump lama (di luar cache) atau kutipannya terpotong, jalankan '
+        + `${prefix}rawmsg` + ' lagi di pesan aslinya lalu reply hasil barunya.',
+      );
     }
 
     // An explicit number keeps the simple behavior: send exactly that payload.
