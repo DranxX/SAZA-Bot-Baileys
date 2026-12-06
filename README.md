@@ -47,7 +47,8 @@ This project runs on **Bun** and **Node.js (npm)** with zero code changes. The S
 | | Bun | Node.js (npm) |
 |---|---|---|
 | **Command** | `bun --smol index.js` | `node index.js` |
-| **SQLite** | `bun:sqlite` (built-in, no native addon) | `better-sqlite3` (C++ addon) |
+| **SQLite** | `bun:sqlite` (built-in, no native addon) | `node:sqlite` on Node 22.5+, else `better-sqlite3` (optional addon) |
+| **Images** | `sharp` when installed, otherwise `ffmpeg` | same |
 | **TS Plugins** | ✅ Native — `.ts` works directly | ⚠️ Requires `tsx` |
 | **Base RAM** | ~10-20MB lower (JSC vs V8) | Slightly higher |
 | **Startup** | ~500ms | ~2-3 seconds |
@@ -78,18 +79,50 @@ bun --smol index.js --memlog  # + RAM logging
 
 ### Environment
 
-- **Node.js 18+** (recommended) or **Bun**
+- **Node.js 18+** (recommended) or **Bun** — on Node, **22.5+** gives you the
+  built-in `node:sqlite` driver, so no native module is required at all
 - **git** (for cloning)
+- **ffmpeg + ffprobe** on `PATH` — used by the sticker/audio commands and as the
+  image fallback when `sharp` is unavailable
 
 ```bash
 git clone <repo-url> sazabot
 cd sazabot
 npm install          # or: bun install
+npm run doctor       # tells you which SQLite driver and image backend you got
 nano config.json     # fill in owner, bot number, name
 node index.js        # or: bun --smol index.js
 ```
 
 The bot auto-creates the `db/` directory on first startup. Scan the QR code in the terminal (or use a pairing code).
+
+### Native modules are optional
+
+`better-sqlite3` and `sharp` are declared as **optional dependencies**. If they
+cannot be installed (no C toolchain, unsupported CPU, Android), install simply
+succeeds and the bot picks a fallback:
+
+| Need | First choice | Fallback |
+|---|---|---|
+| SQLite | `bun:sqlite` / `node:sqlite` | `better-sqlite3` → error with instructions |
+| Image resize & thumbnails | `sharp` | `ffmpeg` → no thumbnails |
+| Stickers, audio conversion | `ffmpeg` | none (ffmpeg is required) |
+
+### Termux / Android
+
+```bash
+pkg install nodejs-lts git ffmpeg
+cd ~ && git clone <repo-url> sazabot && cd sazabot
+npm install --omit=optional     # skips better-sqlite3 + sharp (cannot build here)
+npm run doctor                  # expect: node:sqlite + ffmpeg backend
+node index.js
+```
+
+Bun has no Android build, so on Termux use **Node** (`node index.js`, not
+`bun index.js`) and keep `.js` plugins — `.ts` plugins need `tsx`.
+
+Set `SAZA_IMAGE_BACKEND=ffmpeg` if you want to force the ffmpeg image path even
+where `sharp` is installed (useful for debugging).
 
 ### Switching Runtimes
 

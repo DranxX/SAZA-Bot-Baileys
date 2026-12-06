@@ -11,18 +11,18 @@
     "start:dev": "bun --watch index.js",
     "start:node": "node index.js",
     "test": "bun test",
-    "build": "npm run rebuild",
-    "rebuild": "node -e \"try{require('better-sqlite3')}catch(e){}\" && npm rebuild better-sqlite3 sharp --build-from-source",
-    "postinstall": "npm rebuild better-sqlite3 sharp --build-from-source"
+    "doctor": "node scripts/doctor.js"
   },
   "dependencies": {
     "baileys": "^7.0.0-rc.9",
-    "pino": "^9.0.0",
-    "qrcode-terminal": "^0.12.0",
+    "chalk": "^5.4.1",
     "chokidar": "^4.0.0",
+    "pino": "^9.0.0",
+    "qrcode-terminal": "^0.12.0"
+  },
+  "optionalDependencies": {
     "better-sqlite3": "^11.0.0",
-    "sharp": "^0.33.0",
-    "chalk": "^5.4.1"
+    "sharp": "^0.33.0"
   },
   "license": "MIT"
 }

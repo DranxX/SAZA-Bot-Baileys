@@ -48,7 +48,8 @@ Project ini berjalan di **Bun** dan **Node.js (npm)** tanpa perubahan kode sedik
 | | Bun | Node.js (npm) |
 |---|---|---|
 | **Perintah** | `bun --smol index.js` | `node index.js` |
-| **SQLite** | `bun:sqlite` (bawaan, tanpa native addon) | `better-sqlite3` (addon C++) |
+| **SQLite** | `bun:sqlite` (bawaan, tanpa native addon) | `node:sqlite` di Node 22.5+, kalau tidak `better-sqlite3` (addon opsional) |
+| **Gambar** | `sharp` kalau terpasang, kalau tidak `ffmpeg` | sama |
 | **Plugin TS** | ✅ Native — `.ts` langsung jalan | ⚠️ Butuh `tsx` |
 | **RAM dasar** | ~10-20MB lebih rendah (JSC vs V8) | Sedikit lebih tinggi |
 | **Startup** | ~500ms | ~2-3 detik |
@@ -86,11 +87,40 @@ bun --smol index.js --memlog  # + tampilkan log RAM
 git clone <repo-url> sazabot
 cd sazabot
 npm install          # atau: bun install
+npm run doctor       # lihat driver SQLite + backend gambar yang kepakai
 nano config.json     # isi owner, nomor bot, nama
 node index.js        # atau: bun --smol index.js
 ```
 
 Bot otomatis bikin direktori `db/` waktu pertama kali startup. Scan QR code di terminal (atau pakai pairing code).
+
+### Native module itu opsional
+
+`better-sqlite3` dan `sharp` didaftarkan sebagai **optional dependency**. Kalau
+gagal dipasang (nggak ada compiler, CPU nggak didukung, Android), install tetap
+sukses dan bot pakai cadangan:
+
+| Kebutuhan | Pilihan pertama | Cadangan |
+|---|---|---|
+| SQLite | `bun:sqlite` / `node:sqlite` | `better-sqlite3` → error yang jelas |
+| Resize gambar & thumbnail | `sharp` | `ffmpeg` → thumbnail dilewati |
+| Sticker, konversi audio | `ffmpeg` | tidak ada (ffmpeg wajib) |
+
+### Termux / Android
+
+```bash
+pkg install nodejs-lts git ffmpeg
+cd ~ && git clone <repo-url> sazabot && cd sazabot
+npm install --omit=optional     # lewati better-sqlite3 + sharp (nggak bisa build di sini)
+npm run doctor                  # harusnya: node:sqlite + backend ffmpeg
+node index.js
+```
+
+Bun belum punya build Android, jadi di Termux pakai **Node** (`node index.js`,
+bukan `bun index.js`) dan tetap pakai plugin `.js` — plugin `.ts` butuh `tsx`.
+
+Set `SAZA_IMAGE_BACKEND=ffmpeg` kalau mau memaksa jalur gambar ffmpeg walaupun
+`sharp` terpasang (berguna buat debugging).
 
 ### Ganti Runtime
 
