@@ -283,7 +283,7 @@ Edit `config.json` before the first run. All fields:
 ```
 WhatsApp → Settings → Linked Devices → Link a Device → scan.
 
-> **Passkey accounts:** some numbers require a WebAuthn passkey instead of a QR. Baileys does not support passkey linking yet. If a second QR appears right after the first scan, the bot prints a notice — use **Drx-Bot** or **SAZA-Bot-Go**, which ship a passkey bridge and the shared `session-helper` extension.
+> **Passkey accounts:** some numbers require a WebAuthn passkey instead of a QR. Baileys does not support passkey linking yet. If a second QR appears right after the first scan, the bot prints a notice — use **Drx-Bot** or **SAZA-Bot-Go**, which ship a passkey bridge and the [shared Session-Helper extension](https://github.com/DranxX/Session-Helper).
 
 **Session compatibility:** `db/session/session.db` uses Baileys' own auth schema. It cannot read the whatsmeow database used by Drx-Bot / SAZA-Bot-Go (`db/session/template-session.db`), so this bot needs its own login.
 

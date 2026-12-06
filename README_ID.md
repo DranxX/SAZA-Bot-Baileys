@@ -282,6 +282,9 @@ WhatsApp → Setelan → Perangkat Tertaut → Tautkan Perangkat → scan.
 [boot] pairing code: SAZA-SAZA
 [boot] masukkan kode ini di WhatsApp → Perangkat Tertaut
 ```
+
+> **Akun passkey:** sebagian nomor mewajibkan passkey WebAuthn, bukan QR. Baileys belum mendukung passkey linking. Kalau QR kedua muncul setelah scan pertama, bot mencetak pemberitahuan — pakai **Drx-Bot** atau **SAZA-Bot-Go**, yang sudah punya bridge passkey + extension [Session-Helper](https://github.com/DranxX/Session-Helper).
+
 ---
 
 ## 📋 Command
