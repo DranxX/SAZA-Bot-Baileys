@@ -42,7 +42,10 @@ function associationHolder(payload) {
       cur.viewOnceMessage?.message ||
       cur.viewOnceMessageV2?.message ||
       cur.viewOnceMessageV2Extension?.message ||
-      cur.documentWithCaptionMessage?.message;
+      cur.documentWithCaptionMessage?.message ||
+      // Children of a live photo, HD upload or album can arrive inside this
+      // wrapper; without it their association stayed on the original parent ID.
+      cur.associatedChildMessage?.message;
   }
   return null;
 }
