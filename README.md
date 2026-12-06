@@ -47,7 +47,7 @@ This project runs on **Bun** and **Node.js (npm)** with zero code changes. The S
 | | Bun | Node.js (npm) |
 |---|---|---|
 | **Command** | `bun --smol index.js` | `node index.js` |
-| **SQLite** | `bun:sqlite` (built-in, no native addon) | `node:sqlite` on Node 22.5+, else `better-sqlite3` (optional addon) |
+| **SQLite** | `bun:sqlite` (built-in) | `node:sqlite` on Node 22.5+, else SQLite WASM, else `better-sqlite3` |
 | **Images** | `sharp` when installed, otherwise `ffmpeg` | same |
 | **TS Plugins** | ✅ Native — `.ts` works directly | ⚠️ Requires `tsx` |
 | **Base RAM** | ~10-20MB lower (JSC vs V8) | Slightly higher |
@@ -96,15 +96,48 @@ node index.js        # or: bun --smol index.js
 
 The bot auto-creates the `db/` directory on first startup. Scan the QR code in the terminal (or use a pairing code).
 
-### Native modules are optional
+### Storage: four drivers, one that always works
 
-`better-sqlite3` and `sharp` are declared as **optional dependencies**. If they
-cannot be installed (no C toolchain, unsupported CPU, Android), install simply
-succeeds and the bot picks a fallback:
+SQLite is the only thing that could previously stop the bot from booting, so the
+driver chain is explicit and each candidate is verified with a real query before
+it is accepted:
+
+| # | Driver | Needs | When it wins |
+|---|---|---|---|
+| 1 | `bun:sqlite` | Bun | Bun always |
+| 2 | `node:sqlite` | Node **22.5+** | Node without a native addon |
+| 3 | `node-sqlite3-wasm` | nothing — pure JS + WebAssembly | **every other case**: panels, Node 18/20, Termux, CPUs without prebuilds |
+| 4 | `better-sqlite3` | compiled/optional native module | only when it really loads |
+
+> A panel used to fail with
+> `[boot] koneksi error: Could not locate the bindings file` because
+> `better-sqlite3` was installed without its `.node` binding and nothing else
+> could open the database. `node-sqlite3-wasm` ships as a normal dependency, so
+> that state now boots fine — proven by `test/sqlite-drivers.test.js`, which runs
+> with `node:sqlite` and `better-sqlite3` deliberately disabled.
+
+Storage problems no longer masquerade as connection errors: `lib/storageCheck.js`
+proves the session database can be written and read **before** the socket opens,
+and exits with an actionable message instead of reconnecting forever.
+
+Databases are created with the rollback journal (`journal_mode = DELETE`), not
+WAL, so a `db/` folder written on one machine opens on any other. If you already
+have a WAL database from an older release:
+
+```bash
+npm run doctor -- --fix
+```
+
+| Env var | Purpose |
+|---|---|
+| `SAZA_SQLITE_DRIVER` | Force one driver: `bun` \| `node` \| `wasm` \| `better` |
+| `SAZA_SQLITE_DISABLE` | Pretend drivers are missing, e.g. `node:sqlite,better-sqlite3` |
+| `SAZA_IMAGE_BACKEND` | Force `ffmpeg` image work even when `sharp` exists |
+
+Other optional modules:
 
 | Need | First choice | Fallback |
 |---|---|---|
-| SQLite | `bun:sqlite` / `node:sqlite` | `better-sqlite3` → error with instructions |
 | Image resize & thumbnails | `sharp` | `ffmpeg` → no thumbnails |
 | Stickers, audio conversion | `ffmpeg` | none (ffmpeg is required) |
 
@@ -114,9 +147,25 @@ succeeds and the bot picks a fallback:
 pkg install nodejs-lts git ffmpeg
 cd ~ && git clone <repo-url> sazabot && cd sazabot
 npm install --omit=optional     # skips better-sqlite3 + sharp (cannot build here)
-npm run doctor                  # expect: node:sqlite + ffmpeg backend
+npm run doctor                  # expect: node-sqlite3-wasm + ffmpeg backend
 node index.js
 ```
+
+### Panel / Pterodactyl
+
+Panels usually pin an older Node and install with a non-standard user, which is
+exactly where a native SQLite binding breaks:
+
+```bash
+# image Node 18/20/22 semuanya bisa
+npm install --omit=optional        # skip better-sqlite3 + sharp entirely
+npm run doctor                     # must say: node-sqlite3-wasm
+node index.js
+```
+
+If the container already has a half-built `better-sqlite3` ("Could not locate
+the bindings file"), either drop it (`npm remove better-sqlite3`) or leave it —
+the chain skips any driver that fails its self-test.
 
 Bun has no Android build, so on Termux use **Node** (`node index.js`, not
 `bun index.js`) and keep `.js` plugins — `.ts` plugins need `tsx`.

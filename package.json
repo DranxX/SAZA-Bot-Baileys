@@ -17,6 +17,7 @@
     "baileys": "^7.0.0-rc.9",
     "chalk": "^5.4.1",
     "chokidar": "^4.0.0",
+    "node-sqlite3-wasm": "^0.8.61",
     "pino": "^9.0.0",
     "qrcode-terminal": "^0.12.0"
   },

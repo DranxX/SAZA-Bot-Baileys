@@ -56,6 +56,7 @@ import { inject as injectBuilders } from './lib/messageBuilder.js';
 import { remember as rememberMessage } from './lib/mediaCache.js';
 import { rememberAssociated, rememberAnnotation } from './lib/associatedCache.js';
 import { handleOwnerSticker } from './lib/rstcFlow.js';
+import { preflightStorage, isStorageError } from './lib/storageCheck.js';
 import config from './lib/config.js';
 import { setClientMode, getClientMode } from './lib/clientmode.js';
 
@@ -337,6 +338,12 @@ async function connect() {
     });
 
   } catch (err) {
+    if (isStorageError(err)) {
+      // Storage failures never fix themselves by reconnecting; say what is
+      // wrong once and stop instead of looping behind "koneksi error".
+      console.error('[fatal] storage:', err.message);
+      process.exit(1);
+    }
     console.log('[boot] koneksi error:', err.message);
     debounceReconnect(connect);
   } finally {
@@ -362,6 +369,7 @@ async function start() {
   const rt = isBun ? chalk.green('bun') : chalk.yellow('node');
   console.log(chalk.gray('  runtime: ' + rt + ' | login: ' + config.loginMethod + ' | prefix: ' + config.prefix));
   if (MEMLOG) console.log('[boot] mem startup:', memReport());
+  await preflightStorage();
   await loadAllPlugins();
   watchPlugins();
   await connect();

@@ -9,6 +9,8 @@
  * It never logs in to WhatsApp and never prints secrets.
  */
 import { execFile } from 'child_process';
+import fs from 'fs';
+import path from 'path';
 import { promisify } from 'util';
 
 const run = promisify(execFile);
@@ -32,24 +34,28 @@ async function probe(cmd, args = ['-version']) {
 
 rows.push(['runtime', isBun ? `bun ${Bun.version}` : `node ${process.version}`]);
 
-// SQLite driver: same order lib/sqlite.js uses.
-let sqlite = 'none';
-if (isBun) {
-  sqlite = 'bun:sqlite (built in)';
-} else {
-  try {
-    await import('node:sqlite');
-    sqlite = 'node:sqlite (built in)';
-  } catch {
-    try {
-      await import('better-sqlite3');
-      sqlite = 'better-sqlite3 (optional module)';
-    } catch {
-      sqlite = null;
-    }
+// SQLite: ask the real driver chain, so the doctor reports exactly what the
+// bot will use — and why the earlier drivers were skipped.
+let sqlite = null;
+let sqliteWhy = [];
+try {
+  const { sqliteDriver, sqliteFallbackReasons, getDB } = await import('../lib/sqlite.js');
+  sqlite = sqliteDriver();
+  sqliteWhy = sqliteFallbackReasons();
+  // Prove it can really open a file, not just that the module imported.
+  const probePath = path.join(process.cwd(), 'db', 'session', '.doctor-probe.db');
+  const db = getDB(probePath);
+  db.exec('CREATE TABLE IF NOT EXISTS probe (a TEXT)');
+  db.close();
+  for (const suffix of ['', '-wal', '-shm']) {
+    try { fs.rmSync(probePath + suffix, { force: true }); } catch { /* ignore */ }
   }
+} catch (err) {
+  sqlite = null;
+  sqliteWhy = [String(err.message).split('\n')[0]];
 }
-rows.push(['sqlite', sqlite || bad('none — use Bun, Node >= 22.5, or install better-sqlite3')]);
+rows.push(['sqlite', sqlite || bad('none — run: npm install node-sqlite3-wasm')]);
+if (sqliteWhy.length) rows.push(['skipped', sqliteWhy.join(' | ')]);
 
 // Image backend: sharp when available, ffmpeg otherwise.
 let image = null;
@@ -72,6 +78,14 @@ for (const [label, cmd, args] of [
 }
 
 rows.push(['platform', `${process.platform}/${process.arch}`]);
+
+// `npm run doctor -- --fix` converts databases left in WAL mode by an older
+// release, which the pure-WASM driver cannot open.
+if (process.argv.includes('--fix')) {
+  const { fixWALDatabases } = await import('../lib/lockfile.js');
+  const fixed = await fixWALDatabases();
+  rows.push(['wal-fix', fixed.length ? fixed.join(', ') : 'nothing to convert']);
+}
 
 console.log('\nSaza-Bot environment\n');
 for (const [k, v] of rows) console.log(`  ${pad(k, 10)} ${v}`);

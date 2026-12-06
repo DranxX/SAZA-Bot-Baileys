@@ -6,11 +6,14 @@
       "name": "sazabot-template",
       "dependencies": {
         "baileys": "^7.0.0-rc.9",
-        "better-sqlite3": "^11.0.0",
         "chalk": "^5.4.1",
         "chokidar": "^4.0.0",
+        "node-sqlite3-wasm": "^0.8.61",
         "pino": "^9.0.0",
         "qrcode-terminal": "^0.12.0",
+      },
+      "optionalDependencies": {
+        "better-sqlite3": "^11.0.0",
         "sharp": "^0.33.0",
       },
     },
@@ -191,6 +194,8 @@
     "napi-build-utils": ["napi-build-utils@2.0.0", "", {}, "sha512-GEbrYkbfF7MoNaoh2iGG84Mnf/WZfB0GdGEsM8wz7Expx/LlWf5U8t9nvJKXSp3qr5IsEbK04cBGhol/KwOsWA=="],
 
     "node-abi": ["node-abi@3.92.0", "", { "dependencies": { "semver": "^7.3.5" } }, "sha512-KdHvFWZjEKDf0cakgFjebl371GPsISX2oZHcuyKqM7DtogIsHrqKeLTo8wBHxaXRAQlY2PsPlZmfo+9ZCxEREQ=="],
+
+    "node-sqlite3-wasm": ["node-sqlite3-wasm@0.8.61", "", {}, "sha512-Yqp6mz/CqmoUU4dCQOda9KtxC0+ToDX2w7p9/bv0hwaIXNbcGiGnfrkzE22reefoBvB1gYAUpJImsf0L7NQ9wg=="],
 
     "on-exit-leak-free": ["on-exit-leak-free@2.1.2", "", {}, "sha512-0eJJY6hXLGf1udHwfNftBqH+g73EU4B504nZeKpz1sYRKafAghwxEJunB2O7rDZkL4PGfsMVnTXZ2EjibbqcsA=="],
 

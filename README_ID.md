@@ -48,7 +48,7 @@ Project ini berjalan di **Bun** dan **Node.js (npm)** tanpa perubahan kode sedik
 | | Bun | Node.js (npm) |
 |---|---|---|
 | **Perintah** | `bun --smol index.js` | `node index.js` |
-| **SQLite** | `bun:sqlite` (bawaan, tanpa native addon) | `node:sqlite` di Node 22.5+, kalau tidak `better-sqlite3` (addon opsional) |
+| **SQLite** | `bun:sqlite` (bawaan) | `node:sqlite` di Node 22.5+, kalau tidak SQLite WASM, kalau tidak `better-sqlite3` |
 | **Gambar** | `sharp` kalau terpasang, kalau tidak `ffmpeg` | sama |
 | **Plugin TS** | ✅ Native — `.ts` langsung jalan | ⚠️ Butuh `tsx` |
 | **RAM dasar** | ~10-20MB lebih rendah (JSC vs V8) | Sedikit lebih tinggi |
@@ -94,15 +94,47 @@ node index.js        # atau: bun --smol index.js
 
 Bot otomatis bikin direktori `db/` waktu pertama kali startup. Scan QR code di terminal (atau pakai pairing code).
 
-### Native module itu opsional
+### Storage: empat driver, satu yang selalu bisa
 
-`better-sqlite3` dan `sharp` didaftarkan sebagai **optional dependency**. Kalau
-gagal dipasang (nggak ada compiler, CPU nggak didukung, Android), install tetap
-sukses dan bot pakai cadangan:
+SQLite satu-satunya bagian yang bisa bikin bot gagal boot, jadi rantai drivernya
+eksplisit dan setiap kandidat diuji dengan query beneran sebelum dipakai:
+
+| # | Driver | Butuh | Kapan menang |
+|---|---|---|---|
+| 1 | `bun:sqlite` | Bun | selalu di Bun |
+| 2 | `node:sqlite` | Node **22.5+** | Node tanpa native addon |
+| 3 | `node-sqlite3-wasm` | nggak ada — JS murni + WebAssembly | **semua kasus lain**: panel, Node 18/20, Termux, CPU tanpa prebuild |
+| 4 | `better-sqlite3` | native module (opsional) | hanya kalau benar-benar bisa load |
+
+> Dulu panel gagal dengan
+> `[boot] koneksi error: Could not locate the bindings file` karena
+> `better-sqlite3` terpasang tanpa binding `.node` dan nggak ada driver lain yang
+> bisa buka database. `node-sqlite3-wasm` sekarang dependency biasa, jadi kondisi
+> itu boot normal — dibuktikan `test/sqlite-drivers.test.js`, yang jalan dengan
+> `node:sqlite` dan `better-sqlite3` sengaja dimatikan.
+
+Masalah storage nggak lagi menyamar jadi error koneksi: `lib/storageCheck.js`
+menguji tulis-baca database session **sebelum** socket dibuka, lalu berhenti
+dengan pesan yang jelas alih-alih reconnect terus-menerus.
+
+Database dibuat dengan rollback journal (`journal_mode = DELETE`), bukan WAL,
+supaya folder `db/` yang ditulis di satu mesin bisa dibuka di mesin lain. Kalau
+masih ada database WAL dari rilis lama:
+
+```bash
+npm run doctor -- --fix
+```
+
+| Env var | Fungsi |
+|---|---|
+| `SAZA_SQLITE_DRIVER` | Paksa satu driver: `bun` \| `node` \| `wasm` \| `better` |
+| `SAZA_SQLITE_DISABLE` | Anggap driver tertentu hilang, mis. `node:sqlite,better-sqlite3` |
+| `SAZA_IMAGE_BACKEND` | Paksa jalur gambar `ffmpeg` walau `sharp` ada |
+
+Modul opsional lainnya:
 
 | Kebutuhan | Pilihan pertama | Cadangan |
 |---|---|---|
-| SQLite | `bun:sqlite` / `node:sqlite` | `better-sqlite3` → error yang jelas |
 | Resize gambar & thumbnail | `sharp` | `ffmpeg` → thumbnail dilewati |
 | Sticker, konversi audio | `ffmpeg` | tidak ada (ffmpeg wajib) |
 
@@ -112,9 +144,25 @@ sukses dan bot pakai cadangan:
 pkg install nodejs-lts git ffmpeg
 cd ~ && git clone <repo-url> sazabot && cd sazabot
 npm install --omit=optional     # lewati better-sqlite3 + sharp (nggak bisa build di sini)
-npm run doctor                  # harusnya: node:sqlite + backend ffmpeg
+npm run doctor                  # harusnya: node-sqlite3-wasm + backend ffmpeg
 node index.js
 ```
+
+### Panel / Pterodactyl
+
+Panel biasanya pin Node versi lama dan install pakai user non-standar — di situ
+native binding SQLite paling gampang rusak:
+
+```bash
+# image Node 18/20/22 semuanya bisa
+npm install --omit=optional        # lewati better-sqlite3 + sharp sepenuhnya
+npm run doctor                     # harus menyebut: node-sqlite3-wasm
+node index.js
+```
+
+Kalau container sudah punya `better-sqlite3` setengah jadi ("Could not locate
+the bindings file"), boleh dibuang (`npm remove better-sqlite3`) atau dibiarkan —
+rantai driver otomatis melewati driver yang gagal self-test.
 
 Bun belum punya build Android, jadi di Termux pakai **Node** (`node index.js`,
 bukan `bun index.js`) dan tetap pakai plugin `.js` — plugin `.ts` butuh `tsx`.
