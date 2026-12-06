@@ -160,6 +160,7 @@ A panel gives you **Start** and **Stop** — no shell. That is all this bot need
 | Install step | `npm install` (no flags, nothing else) |
 | Start command | `npm start` |
 | Node image | anything 18+ — 18, 20, 22, 24, 26 all work |
+| System package | `ffmpeg` — add `apt-get install -y ffmpeg` to the egg's install step. Stickers and media conversion need it; the bot still boots without it and says so. |
 
 The repo deliberately has **no `postinstall` / `prepare` / `rebuild` script**, and
 no native module is required at runtime, so a plain install is the whole setup.

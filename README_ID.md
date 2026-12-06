@@ -157,6 +157,7 @@ Panel cuma kasih **Start** dan **Stop** — tanpa shell. Itu sudah cukup:
 | Install step | `npm install` (tanpa flag, tanpa command lain) |
 | Start command | `npm start` |
 | Image Node | 18+ — 18, 20, 22, 24, 26 semua jalan |
+| Paket sistem | `ffmpeg` — tambahkan `apt-get install -y ffmpeg` di install step egg. Sticker dan konversi media butuh itu; bot tetap boot tanpa itu dan memberi tahu. |
 
 Repo ini sengaja **tanpa `postinstall` / `prepare` / `rebuild`**, dan nggak ada
 native module yang wajib saat runtime, jadi install biasa sudah cukup.
