@@ -163,8 +163,14 @@ describe('.runraw from a captured dump', () => {
       },
     };
     const ptv = { ptvMessage: { url: 'https://mmg.whatsapp.net/ptv', mimetype: 'video/mp4' } };
+    const voiceNote = { audioMessage: { url: 'https://mmg.whatsapp.net/a.ogg', mimetype: 'audio/ogg; codecs=opus', ptt: true } };
+    const sticker = { stickerMessage: { url: 'https://mmg.whatsapp.net/s.webp', mimetype: 'image/webp' } };
+    const document = { documentMessage: { url: 'https://mmg.whatsapp.net/d.pdf', fileName: 'laporan.pdf' } };
+    const contact = { contactMessage: { displayName: 'Budi', vcard: 'BEGIN:VCARD' } };
+    const location = { locationMessage: { degreesLatitude: -6.2, degreesLongitude: 106.8 } };
+    const text = { extendedTextMessage: { text: 'cek https://example.com' } };
 
-    for (const payload of [liveLocation, poll, ptv]) {
+    for (const payload of [liveLocation, poll, ptv, voiceNote, sticker, document, contact, location, text]) {
       const relayed = await replayCached([{ id: 'SINGLE', message: payload }]);
       expect(relayed).toHaveLength(1);
       const key = Object.keys(payload)[0];

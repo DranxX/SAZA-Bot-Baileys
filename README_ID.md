@@ -309,6 +309,7 @@ WhatsApp → Setelan → Perangkat Tertaut → Tautkan Perangkat → scan.
 | `.tema <warna\|#hex>` / `bubble` / `reset` | group | Beta: ubah wallpaper dan skema bubble grup (admin grup) |
 | `.rawmsg` | owner | Dump payload mentah pesan yang di-reply beserta pasangannya |
 | `.runraw [nomor]` | owner | Kirim ulang hasil `.rawmsg`, termasuk bundle (live photo, HD, album) |
+| `.dbcheck` / `.dbstatus` | owner | Kesehatan database: ukuran, tabel, baris, journal mode, integrity check, driver SQLite yang aktif |
 
 `<prefix>help <command>` menampilkan detail satu command (kategori, alias, cara pakai).
 
