@@ -16,7 +16,7 @@
 import { downloadMediaMessage } from 'baileys';
 import { logTag } from '../lib/logger.js';
 import { lookup as lookupMedia } from '../lib/mediaCache.js';
-import { RVO_HIDDEN_REPLY, rvoAvailable } from '../lib/clientmode.js';
+import { rvoAvailable } from '../lib/clientmode.js';
 
 const VIEW_ONCE_NOTICE =
   '⚠️ Media sekali lihat ini memang nggak dikirim WhatsApp ke perangkat tertaut (bot) — cuma penanda kosong yang sampai, jadi nggak ada yang bisa di-download. Bisa dibukanya tetap di HP penerima.';
@@ -130,7 +130,7 @@ export default {
     '{p}rvo\n\nReply pesan media (view once atau biasa), lalu ketik {p}rvo. Maksimal 15 detik menunggu HP pengirim.',
   category: 'owner',
   hidden: () => !rvoAvailable(),
-  hiddenReply: RVO_HIDDEN_REPLY,
+  // No hiddenReply: hidden means the command stays completely silent.
   handler: async (message, { sock, isOwner }) => {
     if (!isOwner) return message.reply('Command ini khusus owner.');
     const quotedID = message.quoted?.key?.id;
