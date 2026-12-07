@@ -58,9 +58,13 @@ import { rememberAssociated, rememberAnnotation } from './lib/associatedCache.js
 import { handleOwnerSticker } from './lib/rstcFlow.js';
 import { preflightStorage, isStorageError } from './lib/storageCheck.js';
 import config from './lib/config.js';
-import { setClientMode, getClientMode } from './lib/clientmode.js';
+import { setClientMode, setRvoEnabled, getClientMode } from './lib/clientmode.js';
 
 setClientMode(config.pairClient);
+setRvoEnabled(config.rvoEnabled);
+if (typeof config.rvoEnabled === 'boolean') {
+  console.log(`[config] rvoEnabled override: ${config.rvoEnabled} (session class ${getClientMode()})`);
+}
 
 const DB_DIR = path.join(process.cwd(), 'db', 'session');
 const DB_PATH = path.join(DB_DIR, 'session.db');
